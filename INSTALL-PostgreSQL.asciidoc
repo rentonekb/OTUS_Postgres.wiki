@@ -48,6 +48,8 @@ postgres=# \dt
 --------+-----------------+-------+----------
  public |** otus_pg_install** | table | postgres
 (1 row)
+
+
 12. Проверил наполнение таблицы данными 
 postgres=# select * from otus_pg_install;
  id |  brand_name
