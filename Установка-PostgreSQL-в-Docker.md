@@ -1,4 +1,5 @@
-# Добрый день.
+Задание по установке PostgreSQL в doker и монтирование каталога data в хост машину.
+
 1. Развернул в Hyper-V Ubuntu 22.04.3 LTS 
 2. Поставил [Docker engine](https://docs.docker.com/engine/install/ubuntu/ ) 
 3. На хосте ubuntu создал каталог mkdir /var/postgreSQL
