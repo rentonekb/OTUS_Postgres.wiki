@@ -1,0 +1,49 @@
+Добрый день.. 
+
+1. Создать индекс к какой-либо из таблиц вашей БД 
+Для начала создал базу index в ней создал таблицу cars
+
+
+
+CREATE TABLE IF NOT EXISTS cars (
+    id BIGINT PRIMARY KEY,
+    name VARCHAR(200)
+);
+
+INSERT INTO cars (id, model) SELECT g.x, 'test'||g.x FROM generate_series(1, 1000000) AS g(x);
+
+Получил план с чтением всей таблицы
+explain (analyze,buffers) select id, model from cars where model = 'model1'
+;
+                                                     QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.00..12578.43 rows=1 width=19) (actual time=0.181..22.556 rows=1 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=2 read=6368
+   ->  Parallel Seq Scan on cars  (cost=0.00..11578.33 rows=1 width=19) (actual time=11.793..18.566 rows=0 loops=3)
+         Filter: ((model)::text = 'model1'::text)
+         Rows Removed by Filter: 333333
+         Buffers: shared hit=2 read=6368
+ Planning Time: 0.073 ms
+ Execution Time: **22.569 ms**
+(10 rows)
+
+Создал индекс на model
+create index model_cars on cars(model);
+
+Получил план выполнения с использованием индекса model
+explain (analyze,buffers) select id, model from cars where model = 'model1'
+;
+                                                    QUERY PLAN
+------------------------------------------------------------------------------------------------------------------
+ Index Scan using model_cars on cars  (cost=0.42..8.44 rows=1 width=19) (actual time=0.017..0.018 rows=1 loops=1)
+   Index Cond: ((model)::text = 'model1'::text)
+   Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=16 read=3
+ Planning Time: 0.190 ms
+ Execution Time: **0.026 ms**
+(7 rows)
+
+
