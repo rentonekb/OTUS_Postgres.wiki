@@ -162,6 +162,66 @@ WHERE lower(email) = lower('user50000@example.com');
  Execution Time: 0.033 ms
 (11 rows)
 
+5. Создание индекса на 2а поля..
+
+CREATE TABLE IF NOT EXISTS phones (
+    id SERIAL PRIMARY KEY,
+    brand VARCHAR(255) NOT NULL,
+    model VARCHAR(255) NOT NULL,
+    price NUMERIC(10, 2) NOT NULL,
+    release_date DATE DEFAULT CURRENT_DATE
+);
+
+INSERT INTO phones (brand, model, price)
+SELECT 
+    'brand' || (g % 10), 
+    'model' || g, 
+    (RANDOM() * 500 + 100)::NUMERIC(10, 2)
+FROM 
+    generate_series(1, 5000000) AS g;
+
+XPLAIN (ANALYZE, BUFFERS)
+SELECT id, brand, model, price
+FROM phones
+WHERE brand = 'brand5' AND model = 'model500000';
+                                                        QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.00..44480.19 rows=7 width=1052) (actual time=1060.125..1079.400 rows=0 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=26 read=41631 dirtied=41657 written=41598
+   ->  Parallel Seq Scan on phones  (cost=0.00..43479.49 rows=3 width=1052) (actual time=992.068..992.068 rows=0 loops=3)
+         Filter: (((brand)::text = 'brand5'::text) AND ((model)::text = 'model500000'::text))
+         Rows Removed by Filter: 1666667
+         Buffers: shared hit=26 read=41631 dirtied=41657 written=41598
+ Planning:
+   Buffers: shared hit=1 read=1
+ Planning Time: 2.012 ms
+ Execution Time: 1079.907 ms
+(12 rows)
+Идет скан таблицы телефоны и перебор двойного условия, что длится очень долго...
+
+Создаю индекс на поля brand, model
+CREATE INDEX idx_phones_brand_model ON phones (brand, model);
+Получаю попадание в индекс и почти молниностное выполнение запроса..
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, brand, model, price
+FROM phones
+WHERE brand = 'brand5' AND model = 'model500000';
+                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on phones  (cost=5.71..487.05 rows=125 width=1052) (actual time=0.025..0.025 rows=0 loops=1)
+   Recheck Cond: (((brand)::text = 'brand5'::text) AND ((model)::text = 'model500000'::text))
+   Buffers: shared read=3
+   ->  Bitmap Index Scan on idx_phones_brand_model  (cost=0.00..5.68 rows=125 width=0) (actual time=0.021..0.021 rows=0 loops=1)
+         Index Cond: (((brand)::text = 'brand5'::text) AND ((model)::text = 'model500000'::text))
+         Buffers: shared read=3
+ Planning:
+   Buffers: shared hit=18 read=1
+ Planning Time: 3.851 ms
+ Execution Time: 0.867 ms
+(10 rows)
 
 
 
