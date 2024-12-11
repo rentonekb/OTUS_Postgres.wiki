@@ -107,6 +107,50 @@ root@ubuntuotus02:~# sudo -u postgres psql -c "SHOW data_checksums;"
 (1 row)
 
 
+Создал БД - wal_checksums 
+ 
+В ней создал таблицу  - otus_checksums
+
+Узнал OID базы - SELECT oid, datname FROM pg_database WHERE datname = 'wal_checksums';  - 16388
+Потом узнал OID таблицы - SELECT pg_relation_filepath('otus_checksums'); - 16390
+
+Установил hexedit -  apt install hexedit;
+Дальше выключил кластер, зашел в таблицу hexedit 16390; изменил в конце таблицы байты.
+Включил кластер systemctl start postgres
+
+Сделал выборку из таблицы 
+wal_checksums=# select * from otus_checksums;
+WARNING:  page verification failed, calculated checksum 65512 but expected 61820
+ERROR:  invalid page in block 0 of relation base/16388/16390
+
+
+![image](https://github.com/user-attachments/assets/ff138b64-853e-47b3-b892-0030278a4509)
+
+Для временного игнорирования ошибок проверки контрольных сумм в PostgreSQL, вы можете использовать параметр конфигурации ignore_checksum_failure. Этот параметр позволяет PostgreSQL игнорировать ошибки, связанные с контрольными суммами, и продолжать работу. Однако этот подход должен использоваться с большой осторожностью, так как он может привести к дальнейшим проблемам с целостностью данных.
+
+ALTER SYSTEM SET ignore_checksum_failure = on;
+select pg_reload_conf();
+
+wal_checksums=# show ignore_checksum_failure;
+ ignore_checksum_failure
+-------------------------
+ on
+(1 row)
+
+После этого select отрабатывает и пишет alert , что у нас есть поврежденные блоки 
+
+wal_checksums=# select * from otus_checksums;
+WARNING:  page verification failed, calculated checksum 65512 but expected 61820
+ id |    data
+----+------------
+  1 | First row
+  2 | Second row
+  3 | Third row
+(3 rows)
+
+
+
+
 
 
 
