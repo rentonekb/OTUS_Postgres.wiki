@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS cars (
     name VARCHAR(200)
 );
 
-INSERT INTO cars (id, model) SELECT g.x, 'test'||g.x FROM generate_series(1, 1000000) AS g(x);
+INSERT INTO cars (id, name)
+SELECT g.x, 'test' || g.x
+FROM generate_series(1, 1000000) AS g(x);
 
 Получил план с чтением всей таблицы
 explain (analyze,buffers) select id, model from cars where model = 'model1'
