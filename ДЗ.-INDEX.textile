@@ -48,4 +48,69 @@ explain (analyze,buffers) select id, model from cars where model = 'model1'
  Execution Time: **0.026 ms**
 (7 rows)
 
+2. Полнотекстовый поиск
+
+Создал таблицу articles 
+CREATE TABLE IF NOT EXISTS articles (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(255),
+    content TEXT
+);
+Наполнил данными
+
+-- Вставка 10,000 строк данных
+INSERT INTO articles (title, content)
+SELECT 'Article ' || g.x, 'This is the content of article number ' || g.x || '. It talks about PostgreSQL and full-text search.'
+FROM generate_series(1, 10000) AS g(x);
+
+Сделал проверил вывод плана, без добавления индекса
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, title, content
+FROM articles
+WHERE to_tsvector('english', content) @@ to_tsquery('english', 'PostgreSQL & search');
+
+                                                 QUERY PLAN
+------------------------------------------------------------------------------------------------------------
+ Seq Scan on articles  (cost=0.00..2798.00 rows=1 width=107) (actual time=0.051..92.511 rows=10000 loops=1)
+   Filter: (to_tsvector('english'::regconfig, content) @@ '''postgresql'' & ''search'''::tsquery)
+   Buffers: shared hit=84 read=93
+ Planning:
+   Buffers: shared hit=20
+ Planning Time: 0.098 ms
+ Execution Time: 92.835 ms
+(7 rows)
+
+Увидел, что идет сканирование таблицы ..
+
+Создал полнотекстовый индекс
+
+CREATE INDEX articles_content_idx ON articles USING GIN (to_tsvector('english', content));
+
+После этого получил план выполнения с использованием bitmap heap scan
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, title, content
+FROM articles
+WHERE to_tsvector('english', content) @@ to_tsquery('english', 'PostgreSQL & search');
+                                                            QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on articles  (cost=21.52..25.78 rows=1 width=107) (actual time=0.957..2.035 rows=10000 loops=1)
+   Recheck Cond: (to_tsvector('english'::regconfig, content) @@ '''postgresql'' & ''search'''::tsquery)
+   Heap Blocks: exact=173
+   Buffers: shared hit=11 read=173 written=13
+   ->  Bitmap Index Scan on articles_content_idx  (cost=0.00..21.52 rows=1 width=0) (actual time=0.908..0.908 rows=10000 loops=1)
+         Index Cond: (to_tsvector('english'::regconfig, content) @@ '''postgresql'' & ''search'''::tsquery)
+         Buffers: shared hit=11
+ Planning:
+   Buffers: shared hit=18
+ Planning Time: 0.167 ms
+ Execution Time: 2.301 ms
+(11 rows)
+Тип узла: Bitmap Heap Scan указывает на то, что PostgreSQL сначала использует битовый индекс для поиска соответствующих строк, а затем читает сами строки из heap (основной таблицы).
+
+
+
+
+
 
