@@ -137,7 +137,7 @@ wal_checksums=# show ignore_checksum_failure;
  on
 (1 row)
 
-После этого select отрабатывает и пишет alert , что у нас есть поврежденные блоки 
+После этого select отрабатывает и пишет WARNING, что у нас есть поврежденные блоки 
 
 wal_checksums=# select * from otus_checksums;
 WARNING:  page verification failed, calculated checksum 65512 but expected 61820
