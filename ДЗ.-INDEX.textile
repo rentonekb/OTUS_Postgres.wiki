@@ -110,6 +110,57 @@ WHERE to_tsvector('english', content) @@ to_tsquery('english', 'PostgreSQL & sea
 Тип узла: Bitmap Heap Scan указывает на то, что PostgreSQL сначала использует битовый индекс для поиска соответствующих строк, а затем читает сами строки из heap (основной таблицы).
 
 
+4. Реализация индекса на индекс на поле с функцией
+
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO users (username, email)
+SELECT 'user' || g, 'user' || g || '@example.com'
+FROM generate_series(1, 100000) AS g;
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, username, email
+FROM users
+WHERE lower(email) = lower('user50000@example.com');
+                                               QUERY PLAN
+--------------------------------------------------------------------------------------------------------
+ Seq Scan on users  (cost=0.00..1032.07 rows=33 width=1036) (actual time=16.591..32.598 rows=1 loops=1)
+   Filter: (lower((email)::text) = 'user50000@example.com'::text)
+   Rows Removed by Filter: 99999
+   Buffers: shared hit=93 read=841 dirtied=924 written=816
+ Planning:
+   Buffers: shared hit=1 read=1
+ Planning Time: 0.055 ms
+ Execution Time: 32.608 ms
+(8 rows)
+
+Создал индекс поле email с функцией lower()
+
+CREATE INDEX idx_lower_email ON users (lower(email));
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, username, email
+FROM users
+WHERE lower(email) = lower('user50000@example.com');
+                                                        QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on users  (cost=16.29..833.17 rows=500 width=1036) (actual time=0.024..0.024 rows=1 loops=1)
+   Recheck Cond: (lower((email)::text) = 'user50000@example.com'::text)
+   Heap Blocks: exact=1
+   Buffers: shared read=4
+   ->  Bitmap Index Scan on idx_lower_email  (cost=0.00..16.17 rows=500 width=0) (actual time=0.014..0.014 rows=1 loops=1)
+         Index Cond: (lower((email)::text) = 'user50000@example.com'::text)
+         Buffers: shared read=3
+ Planning:
+   Buffers: shared hit=15 read=3
+ Planning Time: 0.182 ms
+ Execution Time: 0.033 ms
+(11 rows)
 
 
 
